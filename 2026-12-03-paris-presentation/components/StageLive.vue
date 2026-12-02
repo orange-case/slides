@@ -16,6 +16,7 @@ type Series = { metric: Record<string, string>; values?: [number, string][]; val
 interface Player { serial: string; name: string; points: Pt[] }
 interface Out { serial: string; t: number; until?: number }
 interface Ev { serial: string; t: number; kind: 'warning' | 'shield' }
+interface ShieldSpan { serial: string; from: number; to: number | null }
 interface Decision { t: number; action: string; serial: string; name: string; why: string; backend: string }
 
 // MEDIUM sensitivity at music 1.0×, used only until the stack reports a value.
@@ -39,6 +40,23 @@ async function prom(query: string, signal: AbortSignal): Promise<Series[] | null
 const pts = (vals?: [number, string][]): Pt[] =>
   (vals ?? []).map(([ts, v]) => ({ t: Math.round(ts * 1000), v: Number(v) })).filter((p) => Number.isFinite(p.v))
 
+/**
+ * Fewer points, same peaks: the 10 Hz reading thinned to the highest sample per
+ * bucket, kept at that sample's own time (so the rumble dots stay on the peaks).
+ */
+const BUCKET_MS = 400
+function thin(p: Pt[]): Pt[] {
+  const out: Pt[] = []
+  let cur: Pt | null = null
+  let bucket = -1
+  for (const q of p) {
+    const b = Math.floor(q.t / BUCKET_MS)
+    if (b !== bucket) { if (cur) out.push(cur); cur = q; bucket = b } else if (cur && q.v > cur.v) cur = q
+  }
+  if (cur) out.push(cur)
+  return out
+}
+
 /** Per-game series → one line; from its first sample on, a newer game replaces the older. */
 function newestLine(series: Series[] | null): Pt[] {
   const all = (series ?? []).map((s) => pts(s.values)).filter((p) => p.length).sort((a, b) => a[0].t - b[0].t)
@@ -61,6 +79,7 @@ const deathLine = ref<Pt[]>([])
 const defaults = ref({ ...FALLBACK })
 const outs = ref<Out[]>([])
 const events = ref<Ev[]>([])
+const shieldSpans = ref<ShieldSpan[]>([])
 const tempo = ref<number | null>(null)
 const decisions = ref<Decision[]>([])
 const metricsOk = ref<boolean | null>(null)
@@ -115,7 +134,20 @@ async function readMetrics(signal: AbortSignal) {
     return ps.length ? ps.reduce((a, b) => (b.v > a.v ? b : a)).t : to
   }
   for (const s of warnings ?? []) { const p = pts(s.values); for (let i = 1; i < p.length; i++) if (p[i].v > p[i - 1].v) ev.push({ serial: s.metric.serial, t: peak(s.metric.serial, p[i - 1].t, p[i].t), kind: 'warning' }) }
-  for (const s of shields ?? []) { const p = pts(s.values); for (let i = 1; i < p.length; i++) if (p[i - 1].v < 1 && p[i].v >= 1) ev.push({ serial: s.metric.serial, t: p[i].t, kind: 'shield' }) }
+  const spans: ShieldSpan[] = []
+  for (const s of shields ?? []) {
+    const p = pts(s.values)
+    let open: ShieldSpan | null = null
+    for (let i = 0; i < p.length; i++) {
+      const on = p[i].v >= 1
+      if (on && !open) {
+        open = { serial: s.metric.serial, from: p[i].t, to: null }
+        if (i > 0) ev.push({ serial: s.metric.serial, t: p[i].t, kind: 'shield' })
+      } else if (!on && open) { open.to = p[i].t; spans.push(open); open = null }
+    }
+    if (open) spans.push(open)
+  }
+  shieldSpans.value = spans
   events.value = ev
   const tl = newestLine(tmp)
   tempo.value = tl.length ? tl[tl.length - 1].v : null
@@ -199,7 +231,7 @@ const view = computed(() => {
   const x = (t: number) => L + ((t - from) / span) * PW
   const inside = (t: number) => t >= from && t <= now
   // Only players in a game inside the window; a controller lying in the lobby draws nothing.
-  const ps = players.value.filter((p) => inGame.value.has(p.serial)).map((p) => ({ ...p, points: p.points.filter((q) => inside(q.t)) }))
+  const ps = players.value.filter((p) => inGame.value.has(p.serial)).map((p) => ({ ...p, points: thin(p.points.filter((q) => inside(q.t))) }))
 
   // Thresholds: the default from the window's left edge, the live values from their first sample, held to now.
   const thr = (line: Pt[], dflt: number): Pt[] => {
@@ -247,6 +279,14 @@ const view = computed(() => {
   const at = (serial: string, t: number) => { const p = by.get(serial); const v = p ? valueAt(p.points, t) : null; return v === null ? null : { cx: x(t), cy: y(v) } }
   const outMarks = outs.value.filter((o) => inside(o.t)).map((o) => at(o.serial, o.t)).filter(Boolean)
   const evMarks = events.value.filter((e) => inside(e.t)).map((e) => ({ kind: e.kind, p: at(e.serial, e.t) })).filter((e) => e.p)
+  // A shield is a band along the player's line for as long as it is on.
+  const bands = shieldSpans.value.flatMap((sp) => {
+    const p = by.get(sp.serial)
+    if (!p) return []
+    const to = sp.to ?? now
+    const seg = p.points.filter((q) => q.t >= sp.from && q.t <= to)
+    return seg.length > 1 ? [{ d: poly(seg) }] : []
+  })
   const acts = decisions.value.filter((d) => inside(d.t)).map((d) => ({ icon: icon(d.action), p: d.serial ? at(d.serial, d.t) : null, x: x(d.t) }))
 
   const feed = [
@@ -259,7 +299,7 @@ const view = computed(() => {
     .map((d) => ({ ...d, who: d.name || by.get(d.serial)?.name || (d.serial ? d.serial : 'everyone'), ago: Math.max(0, Math.round((now - d.t) / 1000)) }))
 
   const grid = Array.from({ length: Math.floor(top) }, (_, i) => ({ g: i + 1, y: y(i + 1) }))
-  return { warn: poly(warn), death: poly(death), lines, labels, outMarks, evMarks, acts, feed, cards, grid, empty: ps.every((p) => !p.points.length) }
+  return { warn: poly(warn), death: poly(death), bands, lines, labels, outMarks, evMarks, acts, feed, cards, grid, empty: ps.every((p) => !p.points.length) }
 })
 const label = (a: string) => a.replace(/_/g, ' ')
 const clip = (t: string, n: number) => (t.length <= n ? t : `${t.slice(0, n - 1).trimEnd()}…`)
@@ -275,7 +315,7 @@ const clip = (t: string, n: number) => (t.length <= n ? t : `${t.slice(0, n - 1)
           {{ f.icon }} <b>{{ f.name }}</b> {{ f.what }} <span class="ago">{{ f.ago < 2 ? 'now' : `${f.ago} s` }}</span>
         </span>
       </span>
-      <span class="legend"><i class="k death" />out <i class="k warn" />rumble <i class="k dot" />too fast <i class="k act" />agent</span>
+      <span class="legend"><i class="k death" />out <i class="k warn" />rumble <i class="k dot" />too fast <i class="k band" />shield <i class="k act" />agent</span>
     </div>
     <svg class="chart" :viewBox="`0 0 ${VW} ${VH}`" preserveAspectRatio="none" role="img" aria-label="Acceleration per player">
       <g v-for="g in view.grid" :key="g.g">
@@ -284,6 +324,7 @@ const clip = (t: string, n: number) => (t.length <= n ? t : `${t.slice(0, n - 1)
       </g>
       <polyline class="thr warn" :points="view.warn" />
       <polyline class="thr death" :points="view.death" />
+      <polyline v-for="(b, i) in view.bands" :key="'b' + i" class="band" :points="b.d" />
       <polyline v-for="(l, i) in view.lines" :key="'l' + i" class="line" :points="l.d" :stroke="l.color" />
       <template v-for="(e, i) in view.evMarks" :key="'e' + i">
         <circle v-if="e.kind === 'warning'" class="warned" :cx="e.p!.cx" :cy="e.p!.cy" r="7" />
@@ -322,6 +363,7 @@ const clip = (t: string, n: number) => (t.length <= n ? t : `${t.slice(0, n - 1)
 .k.death { border-color: #dc2626; }
 .k.warn { border-color: #d4a017; }
 .k.dot { width: 8px; height: 8px; border: 0; border-radius: 50%; background: #d4a017; }
+.k.band { width: 16px; height: 8px; border: 0; border-radius: 4px; background: rgba(59, 130, 246, 0.35); }
 .k.act { width: 9px; height: 9px; border: 0; border-radius: 50%; background: #16a34a; }
 .chart { flex: 1 1 auto; min-height: 0; width: 100%; }
 .grid { stroke: rgba(128, 128, 128, 0.25); stroke-width: 1; }
@@ -332,6 +374,7 @@ const clip = (t: string, n: number) => (t.length <= n ? t : `${t.slice(0, n - 1)
 .thr.death { stroke: #dc2626; }
 .warned { fill: #d4a017; stroke: var(--slidev-theme-background, #fff); stroke-width: 2; }
 .shield circle { fill: #3b82f6; }
+.band { fill: none; stroke: #3b82f6; stroke-opacity: 0.3; stroke-width: 18; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .shield text, .act text { font-size: 26px; }
 .out circle { fill: #dc2626; }
 .out text { fill: #dc2626; font-size: 20px; font-weight: 700; }
