@@ -313,43 +313,78 @@ I wanted to see what happens when something else takes that seat. So I tried it 
 -->
 
 ---
-layout: center
-clicks: 2
+layout: full
 ---
 
-<div class="kicker">How you lose · one player, one minute</div>
+<div class="h-full">
+<StageLive :window="20">
 
-<AccelCurve :step="[1, 2, 4][$clicks]" />
+<Shot name="stage-rules" caption="Live · 20 s · every line a player · amber dot: too fast, it rumbles · red: out" />
 
-<div class="text-lg text-center opacity-70 mt-2">
-  <span v-if="$clicks < 1">Move too fast, and you are out.</span>
-  <span v-else-if="$clicks < 2">Faster music → you may move more.</span>
-  <span v-else>Same swing. Different tempo. <span class="warn">Out.</span></span>
+</StageLive>
 </div>
 
 <!--
-The rules fit in one sentence. Keep the controller steady; move too fast and you are out. Rumble at the warning line, out at the death line.
+The rules fit in one sentence, and the game explains them itself. [A warm-up game is running: 3 to 4 players, `enabled` = `watch` in Flagsmith, so the agent decides but changes nothing yet.]
 
-[click] The lines follow the music. Faster music, higher lines: you may move more.
+Every line is one controller. Up is how fast it moves.
 
-[click] The agent wants a quick game. It slows the music, the lines drop, and the same swing is out. It never touched the player. It touched one number: the tempo.
+Keep it steady. Cross the yellow dashed line and the controller rumbles: the amber dot, and "too fast" at the top. Cross the red line and you are out: the line stops, and the red marker stays.
 
-[Data: MEDIUM sensitivity, warning 1.6→1.9 g, death 1.8→2.8 g between music 1.0× and 1.3×. The trace is illustrative; the real panel is next.]
+[Point at the 🎵 chip.] The lines follow the music. Faster music, higher lines: you may move more. Slower music, the lines drop, and the same swing is out.
+
+So whoever controls the music, or the sensitivity, or a shield, controls the game. Nobody touches the player. Today that will be an agent.
+
+[The chart is drawn by the deck from the Pi's metrics (dev-server `/pi` proxy): a player gets a line once they are in a game; lines are the 10 Hz reading without lone spikes (a 3-sample median; the game filters too); a line can cross the red line for a moment without an out, because the game decides on its own filtered value; a rumble dot sits on the player's peak in the second its warning was counted; the threshold lines start at the last game's starting values and follow the live game. Without the Pi: the dashboard's own stage view, then its screenshot.]
+
+[If no game runs: a recording, `/?view=stage&window=20&replay=<url>`; else say the rules over the empty chart and move on.]
+[Data: MEDIUM sensitivity, warning 1.6→1.9 g, death 1.8→2.8 g between music 1.0× and 1.3×.]
+
+==== THE DEMO, same slide (was its own slide after the architecture) ====
+
+[TIME CHECK, first thing on this slide. Plan: the demo starts at 8:00 on the timer and takes about 6 minutes. HARD STOP at 14:30: the rest needs about 7 minutes plus questions.]
+
+**Timer now → what you play:**
+
+- **up to 9:30**: both games. Game 1 about two minutes, game 2 about three, the kill switch at the end of game 2.
+- **9:30 to 11:30**: game 2 only, the kill switch at its end.
+- **after 11:30**: no live game. Open the newest summary (`/?latest=summary`), read its first line, move on.
+
+[LIVE DEMO, 3 to 4 players per game (with two players a game ends in 7 to 14 s, before Claude acts). This one slide is the stage: the dashboard's stage view (`http://192.168.8.2/?view=stage`), full screen. One line per player, the dashed warning and death lines, a red marker when someone is out, a green one on the player's line when the agent acts, and the newest three actions as cards with the agent's reason. If the embed misbehaves: "open ↗" under it. Fallback: the Grafana board Talk: Live (`/grafana/d/talk-live?kiosk`, talk-links page). No network at all: the stage view can replay a recorded game (`/?view=stage&replay=…`), record one in rehearsal with `/?view=stage&record`.]
+
+[Before the talk (T-1 h): `talk-stage.sh reset`, then in Flagsmith (filter `demo`; pick an option at 100 % or type the name): `decision.backend` = `jev`, `interventions_allowed` = `standard`, `decision.claude.model` = `sonnet`, `decision.act_confidence_threshold` = `gate`, `objectives` = `balanced_focused`. Note the serial of the controller you will protect. Plug the speaker in before power-on. Then `talk-preflight.sh`.]
+
+GAME 1 · Jev decides, we watch.
+I change nothing. Every line is a player. When a line crosses the red dashed line, that player is out: the red marker.
+[Point at a green marker and its card.] That is the agent. Jev, a third of a second per decision. The card says which move, for whom, and why.
+[After the game, only if time: the newest summary, `http://192.168.8.2/?latest=summary`. One trace is the whole game; the summary span sits at its end.]
+
+GAME 2 · Claude, and one sentence.
+Now I change who decides, and I tell it what I want. Three flags in Flagsmith.
+[1. `decision.backend` = `claude`.]
+[2. `decision.magnitude_bounds` = `unkillable`.] I widen the limit. Only I can.
+[3. `decision.operator_brief` = `unkillable` (or `protect_weakest`).] One sentence. No code.
+[Expect: the first decision is a noop; Claude takes about 3 s, so the first green marker lands 6 to 9 s in: a shield, then sensitivity 0.2 on the protected player. Their line crosses the dashed death line and they stay in.]
+Watch whom it helps now.
+[Near the end: `enabled` = `off`.] The kill switch. No more green markers. The game keeps playing: it never waited for the agent. [Then `enabled` = `on`.]
+[After the talk: `talk-stage.sh reset` with the Flagsmith link online.]
 -->
 
 ---
 layout: center
-clicks: 4
+clicks: 5
 ---
 
 <div class="kicker">Adding a seat · same senses, same muscles</div>
 
 <Arch after :step="$clicks" />
 
-<div class="text-sm text-center opacity-60 mt-2"><b>Jev</b>: a hosted judge model from TypeSafe. It scores options we describe in words; it does not write text. About 0.3 s per answer.</div>
+<div v-click="1" class="text-sm text-center opacity-60 mt-2"><b>Jev</b>: a hosted judge model from TypeSafe. It scores options we describe in words; it does not write text. About 0.3 s per answer.</div>
 
 <!--
-Before, the loop was me: I looked at the dashboards, decided minutes later, changed a file, restarted. Here is what I added. One new seat: the agent. Go, with its own OTLP receiver.
+Before, the loop was me: I looked at the dashboards, decided minutes later, changed a file, restarted.
+
+[click] Here is what I added. One new seat: the agent. Go, with its own OTLP receiver.
 
 And the OpenFeature stack grew up. It is no longer files. It knows every flag, its allowed values, its bounds, and who wrote what. Which pieces I use for that does not matter here, the services only ever talk OpenFeature.
 
@@ -381,41 +416,6 @@ The game senses through OpenTelemetry. The agent decides. It acts through a flag
 [click] The goal is a flag too. Four goals: endurance, a long game. Balanced, a close one. Accelerate, a quick one. Chaos, lots of movement and change. I set the mix. The agent works toward it.
 
 [Detail, if asked: each variant weights the four, one at 0.7 and the rest at 0.1 (`endurance_focused`, `balanced_focused`, `accelerate_focused`, `chaos_focused`), or `mixed`, all at 0.25, which names no single goal. The strongest weight becomes what the agent measures: endurance = a long game with steady activity and few eliminations; balanced = a close contest of at least two minutes; accelerate = a short game with fast eliminations; chaos = high activity and frequent change. Today it runs `balanced_focused`.]
--->
-
----
-layout: full
----
-
-<Shot name="talk-live" from="now-3m" caption="Live · acceleration per player · red: out · green: the agent acts" />
-
-<!--
-[TIME CHECK, first thing on this slide. Plan: the demo starts at 8:00 on the timer and takes about 6 minutes. HARD STOP at 14:30: the rest needs about 7 minutes plus questions.]
-
-**Timer now → what you play:**
-
-- **up to 9:30**: both games. Game 1 about two minutes, game 2 about three, the kill switch at the end of game 2.
-- **9:30 to 11:30**: game 2 only, the kill switch at its end.
-- **after 11:30**: no live game. Open the newest summary (`/?latest=summary`), read its first line, move on.
-
-[LIVE DEMO, 3 to 4 players per game (with two players a game ends in 7 to 14 s, before Claude acts). This one slide is the stage: the Grafana board Talk: Live, full screen. One line per player, the dashed warning and death lines, a red marker when someone is out, a green one when the agent acts (hover it: the intervention). If the embed misbehaves: "open ↗" under it.]
-
-[Before the talk (T-1 h): `talk-stage.sh reset`, then in Flagsmith (filter `demo`; pick an option at 100 % or type the name): `decision.backend` = `jev`, `interventions_allowed` = `standard`, `decision.claude.model` = `sonnet`, `decision.act_confidence_threshold` = `gate`, `objectives` = `balanced_focused`. Note the serial of the controller you will protect. Plug the speaker in before power-on. Then `talk-preflight.sh`.]
-
-GAME 1 · Jev decides, we watch.
-I change nothing. Every line is a player. When a line crosses the red dashed line, that player is out: the red marker.
-[Point at a green marker.] That is the agent. Jev, a third of a second per decision. Hover: which move, for whom.
-[After the game, only if time: the newest summary, `http://192.168.8.2/?latest=summary`. One trace is the whole game; the summary span sits at its end.]
-
-GAME 2 · Claude, and one sentence.
-Now I change who decides, and I tell it what I want. Three flags in Flagsmith.
-[1. `decision.backend` = `claude`.]
-[2. `decision.magnitude_bounds` = `unkillable`.] I widen the limit. Only I can.
-[3. `decision.operator_brief` = `unkillable` (or `protect_weakest`).] One sentence. No code.
-[Expect: the first decision is a noop; Claude takes about 3 s, so the first green marker lands 6 to 9 s in: a shield, then sensitivity 0.2 on the protected player. Their line crosses the dashed death line and they stay in.]
-Watch whom it helps now.
-[Near the end: `enabled` = `off`.] The kill switch. No more green markers. The game keeps playing: it never waited for the agent. [Then `enabled` = `on`.]
-[After the talk: `talk-stage.sh reset` with the Flagsmith link online.]
 -->
 
 ---
@@ -519,7 +519,9 @@ class: px-8
 
 ::right::
 
-<div class="retro-card mt-14">
+<GameTrace class="mt-6">
+
+<div class="retro-card">
   <div class="kicker">agent.llm.retro · claude-opus-5-5 · 10.5 s · real game, 18 Nov</div>
   <div class="assess">"A close two-player duel ended at about 80s, short of the 120s target, after the erratic player spiked out late in a slow-tempo stretch."</div>
   <div class="focus"><code>session_focus</code> endurance</div>
@@ -527,7 +529,11 @@ class: px-8
   <div class="sugg" v-click><code>play_audio_cue</code> ↑ <span>"The 4.75s shield granted … was never used (0 activations in hold mode)"</span></div>
 </div>
 
+</GameTrace>
+
 <!--
+[The card on the right is live: the newest real game read from its trace on the Pi, through the deck's dev server (`/pi` proxy). Players with their rumbles and outs, the agent's decisions, then Claude's retro once it lands (about 8 s after the game). Without the Pi it shows the 18 Nov card below.]
+
 [Live: "retro ↗" (bottom left) opens the newest game's agent.llm.retro span in Jaeger, "summary ↗" its agent.game.summary; the dashboard on the Pi finds the newest one. No network: stay on this card, a rehearsal game.]
 
 When a game ends, a different model takes over. In game one Jev made the decisions, a third of a second each. Claude reads the whole game afterwards and writes a summary.
@@ -745,6 +751,10 @@ class: text-center
 
 <div class="flex justify-center gap-14 mt-6">
   <div class="flex flex-col items-center gap-2">
+    <img src="/img/fost-feedback-qr.png" class="contact-qr feedback-qr" alt="QR code for feedback on this talk" />
+    <div class="text-sm font-semibold accent">your feedback, please</div>
+  </div>
+  <div class="flex flex-col items-center gap-2">
     <img src="/img/slides-qr.svg" class="contact-qr" alt="QR code for these slides" />
     <div class="text-sm opacity-70">these slides</div>
   </div>
@@ -757,7 +767,7 @@ class: text-center
 <div class="mt-8 opacity-50">Simon Schrottner · OpenFeature · CNCF · AAIF</div>
 
 <!--
-Thank you.
+Thank you. [Point at the left QR.] If you have a minute, the feedback QR goes straight to the organizers.
 
 [If time allows, one sentence: the same two standards work the other way round too, flags steering the telemetry itself. That was my KubeCon talk. The backup slides have it.]
 
