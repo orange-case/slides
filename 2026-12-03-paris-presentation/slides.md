@@ -517,7 +517,7 @@ class: px-8
 
 ::right::
 
-<GameTrace class="mt-14">
+<GameTrace class="mt-6">
 
 <div class="retro-card">
   <div class="kicker">agent.llm.retro · claude-opus-5-5 · 10.5 s · real game, 18 Nov</div>

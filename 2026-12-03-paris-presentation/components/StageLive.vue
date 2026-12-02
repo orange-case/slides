@@ -81,7 +81,12 @@ function ledColor(values?: [number, string][]): string | null {
   }
   let best: number | null = null
   for (const [c, n] of count) if (best === null || n > (count.get(best) ?? 0)) best = c
-  return best === null ? null : `#${best.toString(16).padStart(6, '0')}`
+  if (best === null) return null
+  // LED colours are made to glow, not to print: darken the light ones (bright green, yellow) to read on a slide.
+  let r = (best >> 16) & 255, g = (best >> 8) & 255, b = best & 255
+  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+  if (lum > 0.4) { const f = 0.4 / lum; r = Math.round(r * f); g = Math.round(g * f); b = Math.round(b * f) }
+  return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`
 }
 
 /** Per-game series → one line; from its first sample on, a newer game replaces the older. */

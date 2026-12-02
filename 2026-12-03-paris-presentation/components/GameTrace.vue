@@ -162,10 +162,10 @@ const facts = computed(() => {
 
     <template v-if="recap.retro">
       <div class="kicker">agent.llm.retro · {{ recap.retro.model }}<span v-if="recap.retro.latencyS !== null"> · {{ recap.retro.latencyS.toFixed(1) }} s</span></div>
-      <div class="assess">"{{ clip(recap.retro.assessment, 210) }}"</div>
+      <div class="assess">"{{ clip(recap.retro.assessment, 150) }}"</div>
       <div v-if="recap.retro.focus" class="focus"><code>session_focus</code> {{ recap.retro.focus }}</div>
-      <div v-for="s in recap.retro.suggestions.slice(0, 2)" :key="s.type + s.reason" class="sugg">
-        <code>{{ s.type }}</code> {{ arrow(s.emphasis) }} <span>"{{ clip(s.reason, 110) }}"</span>
+      <div v-for="s in recap.retro.suggestions.slice(0, 1)" :key="s.type + s.reason" class="sugg">
+        <code>{{ s.type }}</code> {{ arrow(s.emphasis) }} <span>"{{ clip(s.reason, 90) }}"</span>
       </div>
     </template>
     <div v-else class="assess waiting">Claude is still reading the game…</div>
@@ -174,7 +174,8 @@ const facts = computed(() => {
 </template>
 
 <style scoped>
-.live-retro { gap: 0.45rem; font-size: 0.85rem; }
+.live-retro { gap: 0.3rem; font-size: 0.8rem; padding: 0.7rem 1rem; }
+.live-retro .sugg span { font-size: 0.75rem; }
 .players { display: flex; flex-direction: column; gap: 0.15rem; }
 .player { display: grid; grid-template-columns: 0.8rem 1fr auto 4.2rem; align-items: center; gap: 0.5rem; }
 .player.out { opacity: 0.6; }
