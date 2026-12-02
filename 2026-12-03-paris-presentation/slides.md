@@ -316,7 +316,13 @@ I wanted to see what happens when something else takes that seat. So I tried it 
 layout: full
 ---
 
+<div class="h-full">
+<StageLive :window="20" :cards="0">
+
 <Shot name="stage-rules" caption="Live · 20 s · every line a player · amber dot: too fast, it rumbles · red: out" />
+
+</StageLive>
+</div>
 
 <!--
 The rules fit in one sentence, and the game explains them itself. [A warm-up game is running: 3 to 4 players, `enabled` = `watch` in Flagsmith, so the agent decides but changes nothing yet.]
@@ -328,6 +334,8 @@ Keep it steady. Cross the yellow dashed line and the controller rumbles: the amb
 [Point at the 🎵 chip.] The lines follow the music. Faster music, higher lines: you may move more. Slower music, the lines drop, and the same swing is out.
 
 So whoever controls the music, or the sensitivity, or a shield, controls the game. Nobody touches the player. Today that will be an agent.
+
+[The chart is drawn by the deck from the Pi's metrics (dev-server `/pi` proxy): a player gets a line once they are in a game; lines are smoothed like the game's own filter; the threshold lines start at the last game's starting values and follow the live game. Without the Pi: the dashboard's own stage view, then its screenshot.]
 
 [If no game runs: a recording, `/?view=stage&window=20&replay=<url>`; else say the rules over the empty chart and move on.]
 [Data: MEDIUM sensitivity, warning 1.6→1.9 g, death 1.8→2.8 g between music 1.0× and 1.3×.]
@@ -383,7 +391,13 @@ The game senses through OpenTelemetry. The agent decides. It acts through a flag
 layout: full
 ---
 
+<div class="h-full">
+<StageLive :window="30">
+
 <Shot name="stage" caption="Live · every line a player · amber: too fast · red: out · green: the agent acts" />
+
+</StageLive>
+</div>
 
 <!--
 [TIME CHECK, first thing on this slide. Plan: the demo starts at 8:00 on the timer and takes about 6 minutes. HARD STOP at 14:30: the rest needs about 7 minutes plus questions.]

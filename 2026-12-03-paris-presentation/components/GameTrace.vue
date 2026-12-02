@@ -14,7 +14,7 @@ type OSpan = {
   attributes?: Attr[]; events?: { name: string; timeUnixNano: string; attributes?: Attr[] }[]
 }
 
-interface Player { name: string; color: string; warnings: number; outAt: number | null; winner: boolean }
+interface Player { name: string; serial: string; color: string; warnings: number; outAt: number | null; winner: boolean }
 interface Recap {
   mode: string; durationS: number; players: Player[]
   asked: number; acted: number; blocked: number; latencyMs: number | null; backend: string; tokens: number
@@ -47,7 +47,7 @@ function recapOf(spans: OSpan[]): Recap | null {
     if (!s.name.startsWith('player: ') || !ofGame(s)) continue
     const a = attrs(s.attributes)
     mode ||= str(a, 'game.mode')
-    const p: Player = { name: s.name.slice(8), color: str(a, 'player.color').replace(/[()\s]/g, ''), warnings: 0, outAt: null, winner: false }
+    const p: Player = { name: s.name.slice(8), serial: str(a, 'player.serial'), color: str(a, 'player.color').replace(/[()\s]/g, ''), warnings: 0, outAt: null, winner: false }
     for (const e of s.events ?? []) {
       if (e.name === 'death_warning') p.warnings++
       else if (e.name === 'player_death' && p.outAt === null) p.outAt = ns(e.timeUnixNano) - t0
@@ -62,6 +62,8 @@ function recapOf(spans: OSpan[]): Recap | null {
   const decisions = spans.filter((s) => s.name === 'agent.decision' && ofGame(s)).map((s) => attrs(s.attributes))
     .filter((a) => str(a, 'decision.action') && str(a, 'decision.action') !== 'noop')
 
+  // The retro names players by controller serial: show their names instead.
+  const named = (t: string) => players.reduce((acc, p) => (p.serial ? acc.split(p.serial).join(p.name) : acc), t)
   const retroSpan = spans.find((s) => s.name === 'agent.llm.retro' && ofGame(s))
   const rt = retroSpan ? attrs(retroSpan.attributes) : null
   return {
@@ -79,11 +81,11 @@ function recapOf(spans: OSpan[]): Recap | null {
     retro: rt && retroSpan ? {
       model: str(rt, 'inference.used') === 'claude' ? 'Claude' : str(rt, 'inference.used'),
       latencyS: num(rt, 'llm.retro.latency_ms') === null ? null : (num(rt, 'llm.retro.latency_ms') as number) / 1000,
-      assessment: str(rt, 'llm.retro.session_assessment'),
+      assessment: named(str(rt, 'llm.retro.session_assessment')),
       focus: str(rt, 'llm.retro.session_focus'),
       suggestions: (retroSpan.events ?? []).filter((e) => e.name === 'retro.suggestion').map((e) => {
         const a = attrs(e.attributes)
-        return { type: str(a, 'intervention_type'), emphasis: str(a, 'emphasis'), reason: str(a, 'reason') }
+        return { type: str(a, 'intervention_type'), emphasis: str(a, 'emphasis'), reason: named(str(a, 'reason')) }
       }),
     } : null,
   }
