@@ -66,6 +66,24 @@ function thin(p: Pt[]): Pt[] {
   return out
 }
 
+/**
+ * The colour a controller's LED showed most in the window: its game colour. Flashes
+ * are short, and off (0), white (the menu) and near-black are skipped.
+ */
+function ledColor(values?: [number, string][]): string | null {
+  const count = new Map<number, number>()
+  for (const [, raw] of values ?? []) {
+    const c = Number(raw)
+    if (!Number.isFinite(c) || c <= 0) continue
+    const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255
+    if (Math.max(r, g, b) < 60 || Math.min(r, g, b) > 200) continue
+    count.set(c, (count.get(c) ?? 0) + 1)
+  }
+  let best: number | null = null
+  for (const [c, n] of count) if (best === null || n > (count.get(best) ?? 0)) best = c
+  return best === null ? null : `#${best.toString(16).padStart(6, '0')}`
+}
+
 /** Per-game series → one line; from its first sample on, a newer game replaces the older. */
 function newestLine(series: Series[] | null): Pt[] {
   const all = (series ?? []).map((s) => pts(s.values)).filter((p) => p.length).sort((a, b) => a[0].t - b[0].t)
@@ -81,6 +99,8 @@ function startValue(series: Series[] | null): number | null {
 
 // --- state ---------------------------------------------------------------------
 const players = ref<Player[]>([])
+/** serial → the player's LED colour in the game, when known. */
+const ledColors = ref<Map<string, string>>(new Map())
 /** Serials that are in a game inside the window: only they get a line. */
 const inGame = ref<Set<string>>(new Set())
 const warnLine = ref<Pt[]>([])
@@ -95,7 +115,7 @@ const metricsOk = ref<boolean | null>(null)
 
 async function readMetrics(signal: AbortSignal) {
   const W = props.window
-  const [names, accel, warn, death, alive, warnings, shields, tmp] = await Promise.all([
+  const [names, accel, warn, death, alive, warnings, shields, tmp, leds] = await Promise.all([
     prom('topk by (serial) (1, controller_info unless on(serial) controller_backend_info{backend="mock"})', signal),
     prom(`controller_accel_magnitude[${W}s]`, signal),
     prom(`game_effective_warning_threshold{game_kind=~"real|primary"}[${W}s]`, signal),
@@ -104,6 +124,7 @@ async function readMetrics(signal: AbortSignal) {
     prom(`game_player_warnings_total[${W}s]`, signal),
     prom(`game_player_shield_active[${W}s]`, signal),
     prom(`game_music_tempo{game_kind=~"real|primary"}[${W}s]`, signal),
+    prom(`controller_color_hex[${W}s]`, signal),
   ])
   if (names === null || accel === null) { metricsOk.value = false; return }
   metricsOk.value = true
@@ -117,6 +138,10 @@ async function readMetrics(signal: AbortSignal) {
     else by.set(s.metric.serial, { serial: s.metric.serial, name, points: pts(s.values) })
   }
   players.value = [...by.values()].sort((a, b) => a.name.localeCompare(b.name))
+  const lc = new Map<string, string>()
+  for (const s of leds ?? []) { const c = ledColor(s.values); if (c && s.metric.serial) lc.set(s.metric.serial, c) }
+  // Keep a colour once seen: between rounds the LEDs go dark.
+  ledColors.value = new Map([...ledColors.value, ...lc])
   inGame.value = new Set((alive ?? []).filter((s) => (s.values ?? []).length > 0).map((s) => s.metric.serial))
   warnLine.value = newestLine(warn)
   deathLine.value = newestLine(death)
@@ -274,7 +299,7 @@ const view = computed(() => {
   const labels: { y: number; name: string; color: string; out: boolean }[] = []
   ps.forEach((p, i) => {
     if (!p.points.length) return
-    const color = COLORS[i % COLORS.length]
+    const color = ledColors.value.get(p.serial) ?? COLORS[i % COLORS.length]
     const mine = outs.value.filter((o) => o.serial === p.serial)
     const dead = (t: number) => mine.some((o) => t > o.t && (o.until === undefined || t < o.until))
     let seg: Pt[] = []
@@ -292,7 +317,7 @@ const view = computed(() => {
   for (const o of order) { const yy = Math.max(o.y, prev + 30, T + 12); labels[o.i].y = yy; prev = yy }
 
   const by = new Map(ps.map((p) => [p.serial, p]))
-  const colorOf = new Map(ps.map((p, i) => [p.serial, COLORS[i % COLORS.length]]))
+  const colorOf = new Map(ps.map((p, i) => [p.serial, ledColors.value.get(p.serial) ?? COLORS[i % COLORS.length]]))
   const at = (serial: string, t: number) => { const p = by.get(serial); const v = p ? valueAt(p.points, t) : null; return v === null ? null : { cx: x(t), cy: y(v) } }
   const outMarks = outs.value.filter((o) => inside(o.t)).map((o) => at(o.serial, o.t)).filter(Boolean)
   const evMarks = events.value.filter((e) => inside(e.t)).map((e) => ({ kind: e.kind, p: at(e.serial, e.t) })).filter((e) => e.p)
