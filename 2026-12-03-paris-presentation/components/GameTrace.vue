@@ -19,6 +19,8 @@ interface Recap {
   mode: string; durationS: number; players: Player[]
   asked: number; acted: number; blocked: number; latencyMs: number | null; backend: string; tokens: number
   goal: number | null; spans: number
+  /** Seconds since the game started: outs, the agent's acts (applied or blocked), tempo changes. */
+  timeline: { at: number; kind: 'out' | 'act' | 'blocked' | 'tempo'; label: string; color: string }[]
   retro: null | { model: string; latencyS: number | null; assessment: string; focus: string; suggestions: { type: string; emphasis: string; reason: string }[] }
 }
 
@@ -59,8 +61,23 @@ function recapOf(spans: OSpan[]): Recap | null {
 
   const decides = spans.filter((s) => s.name.startsWith('invoke_agent') && ofGame(s)).map((s) => attrs(s.attributes))
   const lat = decides.map((a) => num(a, 'decide.latency_ms')).filter((v): v is number => v !== null).sort((a, b) => a - b)
-  const decisions = spans.filter((s) => s.name === 'agent.decision' && ofGame(s)).map((s) => attrs(s.attributes))
-    .filter((a) => str(a, 'decision.action') && str(a, 'decision.action') !== 'noop')
+  const decisionSpans = spans.filter((s) => s.name === 'agent.decision' && ofGame(s))
+    .filter((s) => { const a = attrs(s.attributes); return str(a, 'decision.action') && str(a, 'decision.action') !== 'noop' })
+  const decisions = decisionSpans.map((s) => attrs(s.attributes))
+  const timeline: Recap['timeline'] = []
+  for (const p of players) if (p.outAt !== null) timeline.push({ at: p.outAt, kind: 'out', label: `${p.name} out`, color: p.color ? `rgb(${p.color})` : '#dc2626' })
+  for (const s of decisionSpans) {
+    const a = attrs(s.attributes)
+    const blocked = a.get('decision.blocked') === true
+    if (!blocked && a.get('decision.applied') === false) continue
+    timeline.push({ at: ns(s.startTimeUnixNano) - t0, kind: blocked ? 'blocked' : 'act', label: `${str(a, 'decision.action').replace(/_/g, ' ')}${str(a, 'player.name') ? ` → ${str(a, 'player.name')}` : ''}${blocked ? ' (blocked)' : ''}`, color: '' })
+  }
+  for (const s of spans) {
+    if (s.name !== 'game.music.tempo_change') continue
+    const a = attrs(s.attributes)
+    timeline.push({ at: ns(s.startTimeUnixNano) - t0, kind: 'tempo', label: `tempo ${num(a, 'old_tempo') ?? 1}× → ${num(a, 'new_tempo') ?? 1}×`, color: '' })
+  }
+  timeline.sort((x, y) => x.at - y.at)
 
   // The retro names players by controller serial: show their names instead.
   const named = (t: string) => players.reduce((acc, p) => (p.serial ? acc.split(p.serial).join(p.name) : acc), t)
@@ -78,6 +95,7 @@ function recapOf(spans: OSpan[]): Recap | null {
     tokens: decides.reduce((n, a) => n + (num(a, 'gen_ai.usage.input_tokens') ?? 0) + (num(a, 'gen_ai.usage.output_tokens') ?? 0), 0),
     goal: num(st, 'summary.goal.attainment'),
     spans: spans.length,
+    timeline,
     retro: rt && retroSpan ? {
       model: str(rt, 'inference.used') === 'claude' ? 'Claude' : str(rt, 'inference.used'),
       latencyS: num(rt, 'llm.retro.latency_ms') === null ? null : (num(rt, 'llm.retro.latency_ms') as number) / 1000,
@@ -130,6 +148,15 @@ watch(active, (on) => {
 }, { immediate: true })
 onBeforeUnmount(() => { clearInterval(timer); ctrl?.abort() })
 
+// LED colours glow; on a slide the light ones need darkening to read.
+function darken(css: string): string {
+  const m = css.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/)
+  if (!m) return css
+  let [r, g, b] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+  if (lum > 0.4) { const f = 0.4 / lum; r = Math.round(r * f); g = Math.round(g * f); b = Math.round(b * f) }
+  return `rgb(${r}, ${g}, ${b})`
+}
 const clip = (t: string, n: number) => (t.length <= n ? t : `${t.slice(0, n - 1).trimEnd()}…`)
 const label = (t: string) => t.replace(/_/g, ' ')
 const arrow = (e: string) => (e.includes('down') ? '↓' : '↑')
@@ -152,13 +179,26 @@ const facts = computed(() => {
 
     <div class="players">
       <div v-for="p in recap.players" :key="p.name" class="player" :class="{ out: p.outAt !== null && !p.winner }">
-        <span class="dot" :style="p.color ? { background: `rgb(${p.color})` } : {}" />
+        <span class="dot" :style="p.color ? { background: darken(`rgb(${p.color})`) } : {}" />
         <span class="name">{{ p.name }}</span>
         <span class="warn-n">⚠️ {{ p.warnings }}</span>
         <span class="end">{{ p.winner ? '🏆' : p.outAt !== null ? `✕ ${secs(p.outAt)} s` : '' }}</span>
       </div>
     </div>
     <div class="agent">🤖 {{ facts }}</div>
+
+    <svg class="timeline" viewBox="0 0 400 34" preserveAspectRatio="none" role="img" aria-label="The game's events over time">
+      <line x1="4" x2="396" y1="17" y2="17" class="axis" />
+      <text x="4" y="33" class="tl-tick">0 s</text>
+      <text x="396" y="33" class="tl-tick" text-anchor="end">{{ secs(recap.durationS) }} s</text>
+      <g v-for="(e, i) in recap.timeline" :key="i" :transform="`translate(${4 + (Math.min(e.at, recap.durationS) / Math.max(recap.durationS, 1)) * 392}, 17)`">
+        <title>{{ secs(e.at) }} s · {{ e.label }}</title>
+        <text v-if="e.kind === 'out'" class="tl-out" :fill="darken(e.color)" text-anchor="middle" y="5">✕</text>
+        <circle v-else-if="e.kind === 'act'" r="5" class="tl-act" />
+        <circle v-else-if="e.kind === 'blocked'" r="4" class="tl-blocked" />
+        <text v-else class="tl-tempo" text-anchor="middle" y="-5">🎵</text>
+      </g>
+    </svg>
 
     <template v-if="recap.retro">
       <div class="kicker">agent.llm.retro · {{ recap.retro.model }}<span v-if="recap.retro.latencyS !== null"> · {{ recap.retro.latencyS.toFixed(1) }} s</span></div>
@@ -185,4 +225,11 @@ const facts = computed(() => {
 .end { text-align: right; font-weight: 600; }
 .agent { opacity: 0.85; font-size: 0.8rem; border-top: 1px solid rgba(128, 128, 128, 0.3); padding-top: 0.35rem; }
 .waiting { opacity: 0.6; }
+.timeline { width: 100%; height: 2.1rem; overflow: visible; }
+.axis { stroke: rgba(128, 128, 128, 0.5); stroke-width: 1.5; }
+.tl-tick { font-size: 8px; fill: currentColor; opacity: 0.55; }
+.tl-out { font-size: 15px; font-weight: 800; }
+.tl-act { fill: #16a34a; }
+.tl-blocked { fill: none; stroke: rgba(128, 128, 128, 0.9); stroke-width: 1.5; }
+.tl-tempo { font-size: 11px; }
 </style>
