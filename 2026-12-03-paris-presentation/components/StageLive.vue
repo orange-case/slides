@@ -256,19 +256,8 @@ const view = computed(() => {
   const deathG = thr(deathLine.value, defaults.value.death)
   const deathAt = (t: number) => valueAt(deathG, t) ?? defaults.value.death
 
-  // A player still in is below the game's death line in the game's own (filtered) value:
-  // cap their line just under it. Only the last 1.5 s before their out may reach it
-  // (the alive state is exported once a second).
-  const ps = ps0.map((p) => {
-    const mine = outs.value.filter((o) => o.serial === p.serial)
-    const goingOut = (t: number) => mine.some((o) => o.t >= t && o.t - t < 1500)
-    const points = p.points.map((q) => {
-      const cap = deathAt(q.t) * 0.97
-      const v = goingOut(q.t) ? q.v : Math.min(q.v, cap)
-      return { t: q.t, v: props.normalize ? (v / deathAt(q.t)) * 100 : v }
-    })
-    return { ...p, points }
-  })
+  // Raw values (lone spikes already dropped); on normalize, a share of the death line at that moment.
+  const ps = ps0.map((p) => ({ ...p, points: p.points.map((q) => ({ t: q.t, v: props.normalize ? (q.v / deathAt(q.t)) * 100 : q.v })) }))
   const warn = props.normalize ? warnG.map((q) => ({ t: q.t, v: (q.v / deathAt(q.t)) * 100 })) : warnG
   const death = props.normalize ? deathG.map((q) => ({ t: q.t, v: 100 })) : deathG
 
