@@ -1,4 +1,10 @@
 {
+  "game": {
+    "path": "/?view=game",
+    "w": 1920,
+    "h": 1000,
+    "grafana": false
+  },
   "stage-rules": {
     "path": "/?view=stage&window=20",
     "w": 1920,

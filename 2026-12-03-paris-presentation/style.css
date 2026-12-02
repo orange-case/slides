@@ -252,3 +252,9 @@ table.wires th {
   border-radius: 8px;
   background: #fff;
 }
+
+/* The FOST feedback QR has no quiet zone of its own */
+.feedback-qr {
+  padding: 0.5rem;
+  box-sizing: content-box;
+}

@@ -490,55 +490,28 @@ The agent writes interventions, for one game. They die with that game. Everythin
 -->
 
 ---
-layout: two-cols
-class: px-8
+layout: full
 ---
 
-<div class="kicker">After the game</div>
-
-# Fast decides. <span class="accent">Slow reflects.</span>
-
-<div class="text-xl mt-6 space-y-3 opacity-90">
-  <div>🤖 <b>Jev</b> · in the game · 0.3 s</div>
-  <div>🧠 <b>Claude</b> · after the game · <code>agent.llm.retro</code></div>
-</div>
-
-<div v-click class="text-lg mt-6 space-y-1 opacity-75">
-  <div><code>session_assessment</code> · how did it go?</div>
-  <div><code>session_focus</code> · what to watch next time</div>
-  <div><code>retro.suggestion</code> · type · emphasis · reason</div>
-</div>
-
-<div v-click class="text-lg mt-6 accent">Same telemetry. Same flags. Advice, not action.</div>
+<Shot name="game" caption="After the game · one trace · fast decides (Jev, in the game) · slow reflects (Claude, the retro)" />
 
 <LatestLinks />
 
-::right::
-
-<div class="retro-card mt-14">
-  <div class="kicker">agent.llm.retro · claude-opus-5-5 · 10.5 s · real game, 18 Nov</div>
-  <div class="assess">"A close two-player duel ended at about 80s, short of the 120s target, after the erratic player spiked out late in a slow-tempo stretch."</div>
-  <div class="focus"><code>session_focus</code> endurance</div>
-  <div class="sugg"><code>adjust_player_sensitivity</code> ↑ <span>"sensitivity help came only 3s before elimination, too late to keep the duel going"</span></div>
-  <div class="sugg" v-click><code>play_audio_cue</code> ↑ <span>"The 4.75s shield granted … was never used (0 activations in hold mode)"</span></div>
-</div>
-
 <!--
-[Live: "retro ↗" (bottom left) opens the newest game's agent.llm.retro span in Jaeger, "summary ↗" its agent.game.summary; the dashboard on the Pi finds the newest one. No network: stay on this card, a rehearsal game.]
+[The newest real game, read back from its one trace by the dashboard on the Pi: `/?view=game`. The retro box fills in a few seconds after the game ends; the view re-reads every 3 s. No network: the backup slide "Fast decides. Slow reflects." has a real retro from 18 Nov.]
 
-When a game ends, a different model takes over. In game one Jev made the decisions, a third of a second each. Claude reads the whole game afterwards and writes a summary.
+This is the game you just watched, and all of it is one trace.
 
-[click] How did it go. What to focus on next time. And concrete suggestions: which intervention, how much, and why.
+Every row is a player: the yellow dots are the rumbles, the cross is where they went out, the trophy is the winner. [Point at the agent row.] Each tick is one time the agent was asked. Most of the time it waited. The green circles are where it acted, and the card says why.
 
-[click] Same telemetry in, same flag system around it. But this one only advises. It does not act. A human reads it. Whether anything else may act on it is a decision I come back to.
+[Point at the numbers.] How often it was asked, how fast, what it cost in tokens, and how close the game came to the goal I set.
 
-[click] And my favourite line from a real game this week. The agent did act: it gave a player a shield. The summary noticed the shield was never used, and suggested a sound cue telling the player to hold it. The slow model holding the fast one to account.
+[Point at the retro box.] And when the game ends, a different model takes over. Jev decided in the game, a third of a second each. Claude reads the whole game afterwards. How did it go, what to watch next time. Same telemetry in, same flags around it. But this one only advises. It does not act.
 
-[The card quotes the real agent.llm.retro span of an 18 Nov game, 80 s, two players (game_3ee47288861b, trace 5b66f569…). Live: needs inference.backend=claude (the stage reset sets it; the file baseline is stub) and a working ANTHROPIC_API_KEY. If the live summary is empty (inference.used=none) or 401, stay on this card.]
+[Open in Jaeger ↗ (top right) or summary ↗ / retro ↗ (bottom left) for the raw spans, only if asked.]
 
 [This is reflex and cortex in miniature, set it up for §4.]
 -->
-
 ---
 layout: center
 ---
@@ -741,6 +714,10 @@ class: text-center
 
 <div class="flex justify-center gap-14 mt-6">
   <div class="flex flex-col items-center gap-2">
+    <img src="/img/fost-feedback-qr.png" class="contact-qr feedback-qr" alt="QR code for feedback on this talk" />
+    <div class="text-sm font-semibold accent">your feedback, please</div>
+  </div>
+  <div class="flex flex-col items-center gap-2">
     <img src="/img/slides-qr.svg" class="contact-qr" alt="QR code for these slides" />
     <div class="text-sm opacity-70">these slides</div>
   </div>
@@ -753,12 +730,63 @@ class: text-center
 <div class="mt-8 opacity-50">Simon Schrottner · OpenFeature · CNCF · AAIF</div>
 
 <!--
-Thank you.
+Thank you. [Point at the left QR.] If you have a minute, the feedback QR goes straight to the organizers.
 
 [If time allows, one sentence: the same two standards work the other way round too, flags steering the telemetry itself. That was my KubeCon talk. The backup slides have it.]
 
 [END]
 -->
+
+---
+layout: two-cols
+class: px-8
+---
+
+<div class="kicker">Backup · after the game</div>
+
+# Fast decides. <span class="accent">Slow reflects.</span>
+
+<div class="text-xl mt-6 space-y-3 opacity-90">
+  <div>🤖 <b>Jev</b> · in the game · 0.3 s</div>
+  <div>🧠 <b>Claude</b> · after the game · <code>agent.llm.retro</code></div>
+</div>
+
+<div v-click class="text-lg mt-6 space-y-1 opacity-75">
+  <div><code>session_assessment</code> · how did it go?</div>
+  <div><code>session_focus</code> · what to watch next time</div>
+  <div><code>retro.suggestion</code> · type · emphasis · reason</div>
+</div>
+
+<div v-click class="text-lg mt-6 accent">Same telemetry. Same flags. Advice, not action.</div>
+
+<LatestLinks />
+
+::right::
+
+<div class="retro-card mt-14">
+  <div class="kicker">agent.llm.retro · claude-opus-5-5 · 10.5 s · real game, 18 Nov</div>
+  <div class="assess">"A close two-player duel ended at about 80s, short of the 120s target, after the erratic player spiked out late in a slow-tempo stretch."</div>
+  <div class="focus"><code>session_focus</code> endurance</div>
+  <div class="sugg"><code>adjust_player_sensitivity</code> ↑ <span>"sensitivity help came only 3s before elimination, too late to keep the duel going"</span></div>
+  <div class="sugg" v-click><code>play_audio_cue</code> ↑ <span>"The 4.75s shield granted … was never used (0 activations in hold mode)"</span></div>
+</div>
+
+<!--
+[Live: "retro ↗" (bottom left) opens the newest game's agent.llm.retro span in Jaeger, "summary ↗" its agent.game.summary; the dashboard on the Pi finds the newest one. No network: stay on this card, a rehearsal game.]
+
+When a game ends, a different model takes over. In game one Jev made the decisions, a third of a second each. Claude reads the whole game afterwards and writes a summary.
+
+[click] How did it go. What to focus on next time. And concrete suggestions: which intervention, how much, and why.
+
+[click] Same telemetry in, same flag system around it. But this one only advises. It does not act. A human reads it. Whether anything else may act on it is a decision I come back to.
+
+[click] And my favourite line from a real game this week. The agent did act: it gave a player a shield. The summary noticed the shield was never used, and suggested a sound cue telling the player to hold it. The slow model holding the fast one to account.
+
+[The card quotes the real agent.llm.retro span of an 18 Nov game, 80 s, two players (game_3ee47288861b, trace 5b66f569…). Live: needs inference.backend=claude (the stage reset sets it; the file baseline is stub) and a working ANTHROPIC_API_KEY. If the live summary is empty (inference.used=none) or 401, stay on this card.]
+
+[This is reflex and cortex in miniature, set it up for §4.]
+-->
+
 
 ---
 layout: center
