@@ -317,7 +317,7 @@ layout: full
 ---
 
 <div class="h-full">
-<StageLive :window="20" :cards="0">
+<StageLive :window="20">
 
 <Shot name="stage-rules" caption="Live · 20 s · every line a player · amber dot: too fast, it rumbles · red: out" />
 
@@ -339,6 +339,35 @@ So whoever controls the music, or the sensitivity, or a shield, controls the gam
 
 [If no game runs: a recording, `/?view=stage&window=20&replay=<url>`; else say the rules over the empty chart and move on.]
 [Data: MEDIUM sensitivity, warning 1.6→1.9 g, death 1.8→2.8 g between music 1.0× and 1.3×.]
+
+==== THE DEMO, same slide (was its own slide after the architecture) ====
+
+[TIME CHECK, first thing on this slide. Plan: the demo starts at 8:00 on the timer and takes about 6 minutes. HARD STOP at 14:30: the rest needs about 7 minutes plus questions.]
+
+**Timer now → what you play:**
+
+- **up to 9:30**: both games. Game 1 about two minutes, game 2 about three, the kill switch at the end of game 2.
+- **9:30 to 11:30**: game 2 only, the kill switch at its end.
+- **after 11:30**: no live game. Open the newest summary (`/?latest=summary`), read its first line, move on.
+
+[LIVE DEMO, 3 to 4 players per game (with two players a game ends in 7 to 14 s, before Claude acts). This one slide is the stage: the dashboard's stage view (`http://192.168.8.2/?view=stage`), full screen. One line per player, the dashed warning and death lines, a red marker when someone is out, a green one on the player's line when the agent acts, and the newest three actions as cards with the agent's reason. If the embed misbehaves: "open ↗" under it. Fallback: the Grafana board Talk: Live (`/grafana/d/talk-live?kiosk`, talk-links page). No network at all: the stage view can replay a recorded game (`/?view=stage&replay=…`), record one in rehearsal with `/?view=stage&record`.]
+
+[Before the talk (T-1 h): `talk-stage.sh reset`, then in Flagsmith (filter `demo`; pick an option at 100 % or type the name): `decision.backend` = `jev`, `interventions_allowed` = `standard`, `decision.claude.model` = `sonnet`, `decision.act_confidence_threshold` = `gate`, `objectives` = `balanced_focused`. Note the serial of the controller you will protect. Plug the speaker in before power-on. Then `talk-preflight.sh`.]
+
+GAME 1 · Jev decides, we watch.
+I change nothing. Every line is a player. When a line crosses the red dashed line, that player is out: the red marker.
+[Point at a green marker and its card.] That is the agent. Jev, a third of a second per decision. The card says which move, for whom, and why.
+[After the game, only if time: the newest summary, `http://192.168.8.2/?latest=summary`. One trace is the whole game; the summary span sits at its end.]
+
+GAME 2 · Claude, and one sentence.
+Now I change who decides, and I tell it what I want. Three flags in Flagsmith.
+[1. `decision.backend` = `claude`.]
+[2. `decision.magnitude_bounds` = `unkillable`.] I widen the limit. Only I can.
+[3. `decision.operator_brief` = `unkillable` (or `protect_weakest`).] One sentence. No code.
+[Expect: the first decision is a noop; Claude takes about 3 s, so the first green marker lands 6 to 9 s in: a shield, then sensitivity 0.2 on the protected player. Their line crosses the dashed death line and they stay in.]
+Watch whom it helps now.
+[Near the end: `enabled` = `off`.] The kill switch. No more green markers. The game keeps playing: it never waited for the agent. [Then `enabled` = `on`.]
+[After the talk: `talk-stage.sh reset` with the Flagsmith link online.]
 -->
 
 ---
@@ -385,47 +414,6 @@ The game senses through OpenTelemetry. The agent decides. It acts through a flag
 [click] The goal is a flag too. Four goals: endurance, a long game. Balanced, a close one. Accelerate, a quick one. Chaos, lots of movement and change. I set the mix. The agent works toward it.
 
 [Detail, if asked: each variant weights the four, one at 0.7 and the rest at 0.1 (`endurance_focused`, `balanced_focused`, `accelerate_focused`, `chaos_focused`), or `mixed`, all at 0.25, which names no single goal. The strongest weight becomes what the agent measures: endurance = a long game with steady activity and few eliminations; balanced = a close contest of at least two minutes; accelerate = a short game with fast eliminations; chaos = high activity and frequent change. Today it runs `balanced_focused`.]
--->
-
----
-layout: full
----
-
-<div class="h-full">
-<StageLive :window="30" normalize>
-
-<Shot name="stage" caption="Live · every line a player · amber: too fast · red: out · green: the agent acts" />
-
-</StageLive>
-</div>
-
-<!--
-[TIME CHECK, first thing on this slide. Plan: the demo starts at 8:00 on the timer and takes about 6 minutes. HARD STOP at 14:30: the rest needs about 7 minutes plus questions.]
-
-**Timer now → what you play:**
-
-- **up to 9:30**: both games. Game 1 about two minutes, game 2 about three, the kill switch at the end of game 2.
-- **9:30 to 11:30**: game 2 only, the kill switch at its end.
-- **after 11:30**: no live game. Open the newest summary (`/?latest=summary`), read its first line, move on.
-
-[LIVE DEMO, 3 to 4 players per game (with two players a game ends in 7 to 14 s, before Claude acts). This one slide is the stage: the dashboard's stage view (`http://192.168.8.2/?view=stage`), full screen. One line per player, the dashed warning and death lines, a red marker when someone is out, a green one on the player's line when the agent acts, and the newest three actions as cards with the agent's reason. If the embed misbehaves: "open ↗" under it. Fallback: the Grafana board Talk: Live (`/grafana/d/talk-live?kiosk`, talk-links page). No network at all: the stage view can replay a recorded game (`/?view=stage&replay=…`), record one in rehearsal with `/?view=stage&record`.]
-
-[Before the talk (T-1 h): `talk-stage.sh reset`, then in Flagsmith (filter `demo`; pick an option at 100 % or type the name): `decision.backend` = `jev`, `interventions_allowed` = `standard`, `decision.claude.model` = `sonnet`, `decision.act_confidence_threshold` = `gate`, `objectives` = `balanced_focused`. Note the serial of the controller you will protect. Plug the speaker in before power-on. Then `talk-preflight.sh`.]
-
-GAME 1 · Jev decides, we watch.
-I change nothing. Every line is a player. When a line crosses the red dashed line, that player is out: the red marker.
-[Point at a green marker and its card.] That is the agent. Jev, a third of a second per decision. The card says which move, for whom, and why.
-[After the game, only if time: the newest summary, `http://192.168.8.2/?latest=summary`. One trace is the whole game; the summary span sits at its end.]
-
-GAME 2 · Claude, and one sentence.
-Now I change who decides, and I tell it what I want. Three flags in Flagsmith.
-[1. `decision.backend` = `claude`.]
-[2. `decision.magnitude_bounds` = `unkillable`.] I widen the limit. Only I can.
-[3. `decision.operator_brief` = `unkillable` (or `protect_weakest`).] One sentence. No code.
-[Expect: the first decision is a noop; Claude takes about 3 s, so the first green marker lands 6 to 9 s in: a shield, then sensitivity 0.2 on the protected player. Their line crosses the dashed death line and they stay in.]
-Watch whom it helps now.
-[Near the end: `enabled` = `off`.] The kill switch. No more green markers. The game keeps playing: it never waited for the agent. [Then `enabled` = `on`.]
-[After the talk: `talk-stage.sh reset` with the Flagsmith link online.]
 -->
 
 ---
