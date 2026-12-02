@@ -335,7 +335,7 @@ Keep it steady. Cross the yellow dashed line and the controller rumbles: the amb
 
 So whoever controls the music, or the sensitivity, or a shield, controls the game. Nobody touches the player. Today that will be an agent.
 
-[The chart is drawn by the deck from the Pi's metrics (dev-server `/pi` proxy): a player gets a line once they are in a game; lines are smoothed like the game's own filter; the threshold lines start at the last game's starting values and follow the live game. Without the Pi: the dashboard's own stage view, then its screenshot.]
+[The chart is drawn by the deck from the Pi's metrics (dev-server `/pi` proxy): a player gets a line once they are in a game; lines are the raw 10 Hz reading (the game filters it, so a lone spike can cross a line without an out); a rumble dot sits on the player's peak in the second its warning was counted; the threshold lines start at the last game's starting values and follow the live game. Without the Pi: the dashboard's own stage view, then its screenshot.]
 
 [If no game runs: a recording, `/?view=stage&window=20&replay=<url>`; else say the rules over the empty chart and move on.]
 [Data: MEDIUM sensitivity, warning 1.6→1.9 g, death 1.8→2.8 g between music 1.0× and 1.3×.]

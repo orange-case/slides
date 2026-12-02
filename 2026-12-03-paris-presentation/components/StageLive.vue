@@ -39,23 +39,6 @@ async function prom(query: string, signal: AbortSignal): Promise<Series[] | null
 const pts = (vals?: [number, string][]): Pt[] =>
   (vals ?? []).map(([ts, v]) => ({ t: Math.round(ts * 1000), v: Number(v) })).filter((p) => Number.isFinite(p.v))
 
-/**
- * The game decides on an EMA of the acceleration (weight 4 at 60 Hz, about 80 ms),
- * so a one-frame spike never kills. The 10 Hz raw samples catch such spikes at full
- * height: a 3-sample median drops lone spikes, an EMA then follows the game's.
- */
-function smooth(p: Pt[]): Pt[] {
-  const out: Pt[] = []
-  let ema: number | null = null
-  for (let i = 0; i < p.length; i++) {
-    const w = [p[i - 1]?.v, p[i].v, p[i + 1]?.v].filter((v): v is number => v !== undefined).sort((a, b) => a - b)
-    const med = w[Math.floor(w.length / 2)]
-    ema = ema === null ? med : ema * 0.5 + med * 0.5
-    out.push({ t: p[i].t, v: ema })
-  }
-  return out
-}
-
 /** Per-game series → one line; from its first sample on, a newer game replaces the older. */
 function newestLine(series: Series[] | null): Pt[] {
   const all = (series ?? []).map((s) => pts(s.values)).filter((p) => p.length).sort((a, b) => a[0].t - b[0].t)
@@ -105,7 +88,6 @@ async function readMetrics(signal: AbortSignal) {
     if (prev) prev.points = [...prev.points, ...pts(s.values)].sort((a, b) => a.t - b.t)
     else by.set(s.metric.serial, { serial: s.metric.serial, name, points: pts(s.values) })
   }
-  for (const p of by.values()) p.points = smooth(p.points)
   players.value = [...by.values()].sort((a, b) => a.name.localeCompare(b.name))
   inGame.value = new Set((alive ?? []).filter((s) => (s.values ?? []).length > 0).map((s) => s.metric.serial))
   warnLine.value = newestLine(warn)
@@ -127,7 +109,12 @@ async function readMetrics(signal: AbortSignal) {
   outs.value = o
 
   const ev: Ev[] = []
-  for (const s of warnings ?? []) { const p = pts(s.values); for (let i = 1; i < p.length; i++) if (p[i].v > p[i - 1].v) ev.push({ serial: s.metric.serial, t: p[i].t, kind: 'warning' }) }
+  // The counter is exported once a second: pin each step to the player's peak in that second.
+  const peak = (serial: string, from: number, to: number): number => {
+    const ps = (by.get(serial)?.points ?? []).filter((q) => q.t > from && q.t <= to)
+    return ps.length ? ps.reduce((a, b) => (b.v > a.v ? b : a)).t : to
+  }
+  for (const s of warnings ?? []) { const p = pts(s.values); for (let i = 1; i < p.length; i++) if (p[i].v > p[i - 1].v) ev.push({ serial: s.metric.serial, t: peak(s.metric.serial, p[i - 1].t, p[i].t), kind: 'warning' }) }
   for (const s of shields ?? []) { const p = pts(s.values); for (let i = 1; i < p.length; i++) if (p[i - 1].v < 1 && p[i].v >= 1) ev.push({ serial: s.metric.serial, t: p[i].t, kind: 'shield' }) }
   events.value = ev
   const tl = newestLine(tmp)
