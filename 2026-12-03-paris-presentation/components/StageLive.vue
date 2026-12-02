@@ -285,7 +285,7 @@ const view = computed(() => {
     if (!p) return []
     const to = sp.to ?? now
     const seg = p.points.filter((q) => q.t >= sp.from && q.t <= to)
-    return seg.length > 1 ? [{ d: poly(seg) }] : []
+    return seg.length > 1 ? [{ d: poly(seg), color: colorOf.get(sp.serial) ?? '#3b82f6' }] : []
   })
   const acts = decisions.value.filter((d) => inside(d.t)).map((d) => ({ icon: icon(d.action), p: d.serial ? at(d.serial, d.t) : null, x: x(d.t) }))
 
@@ -324,7 +324,7 @@ const clip = (t: string, n: number) => (t.length <= n ? t : `${t.slice(0, n - 1)
       </g>
       <polyline class="thr warn" :points="view.warn" />
       <polyline class="thr death" :points="view.death" />
-      <polyline v-for="(b, i) in view.bands" :key="'b' + i" class="band" :points="b.d" />
+      <polyline v-for="(b, i) in view.bands" :key="'b' + i" class="band" :points="b.d" :stroke="b.color" />
       <polyline v-for="(l, i) in view.lines" :key="'l' + i" class="line" :points="l.d" :stroke="l.color" />
       <template v-for="(e, i) in view.evMarks" :key="'e' + i">
         <circle v-if="e.kind === 'warning'" class="warned" :cx="e.p!.cx" :cy="e.p!.cy" r="7" />
@@ -363,7 +363,7 @@ const clip = (t: string, n: number) => (t.length <= n ? t : `${t.slice(0, n - 1)
 .k.death { border-color: #dc2626; }
 .k.warn { border-color: #d4a017; }
 .k.dot { width: 8px; height: 8px; border: 0; border-radius: 50%; background: #d4a017; }
-.k.band { width: 16px; height: 8px; border: 0; border-radius: 4px; background: rgba(59, 130, 246, 0.35); }
+.k.band { width: 16px; height: 8px; border: 0; border-radius: 4px; background: rgba(128, 128, 128, 0.35); }
 .k.act { width: 9px; height: 9px; border: 0; border-radius: 50%; background: #16a34a; }
 .chart { flex: 1 1 auto; min-height: 0; width: 100%; }
 .grid { stroke: rgba(128, 128, 128, 0.25); stroke-width: 1; }
@@ -374,7 +374,7 @@ const clip = (t: string, n: number) => (t.length <= n ? t : `${t.slice(0, n - 1)
 .thr.death { stroke: #dc2626; }
 .warned { fill: #d4a017; stroke: var(--slidev-theme-background, #fff); stroke-width: 2; }
 .shield circle { fill: #3b82f6; }
-.band { fill: none; stroke: #3b82f6; stroke-opacity: 0.3; stroke-width: 18; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.band { fill: none; stroke-opacity: 0.3; stroke-width: 18; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .shield text, .act text { font-size: 26px; }
 .out circle { fill: #dc2626; }
 .out text { fill: #dc2626; font-size: 20px; font-weight: 700; }
