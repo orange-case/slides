@@ -372,17 +372,19 @@ Watch whom it helps now.
 
 ---
 layout: center
-clicks: 4
+clicks: 5
 ---
 
 <div class="kicker">Adding a seat · same senses, same muscles</div>
 
 <Arch after :step="$clicks" />
 
-<div class="text-sm text-center opacity-60 mt-2"><b>Jev</b>: a hosted judge model from TypeSafe. It scores options we describe in words; it does not write text. About 0.3 s per answer.</div>
+<div v-click="1" class="text-sm text-center opacity-60 mt-2"><b>Jev</b>: a hosted judge model from TypeSafe. It scores options we describe in words; it does not write text. About 0.3 s per answer.</div>
 
 <!--
-Before, the loop was me: I looked at the dashboards, decided minutes later, changed a file, restarted. Here is what I added. One new seat: the agent. Go, with its own OTLP receiver.
+Before, the loop was me: I looked at the dashboards, decided minutes later, changed a file, restarted.
+
+[click] Here is what I added. One new seat: the agent. Go, with its own OTLP receiver.
 
 And the OpenFeature stack grew up. It is no longer files. It knows every flag, its allowed values, its bounds, and who wrote what. Which pieces I use for that does not matter here, the services only ever talk OpenFeature.
 
