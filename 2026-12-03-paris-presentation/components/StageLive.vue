@@ -9,7 +9,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useIsSlideActive } from '@slidev/client'
 
-const props = withDefaults(defineProps<{ window?: number; cards?: number }>(), { window: 30, cards: 3 })
+// normalize: every value as a share of the game's death line at that moment (100 % = out).
+const props = withDefaults(defineProps<{ window?: number; cards?: number; normalize?: boolean }>(), { window: 30, cards: 3, normalize: false })
 
 type Pt = { t: number; v: number }
 type Series = { metric: Record<string, string>; values?: [number, string][]; value?: [number, string] }
@@ -39,6 +40,14 @@ async function prom(query: string, signal: AbortSignal): Promise<Series[] | null
 }
 const pts = (vals?: [number, string][]): Pt[] =>
   (vals ?? []).map(([ts, v]) => ({ t: Math.round(ts * 1000), v: Number(v) })).filter((p) => Number.isFinite(p.v))
+
+/** A 3-sample median: drops a lone 10 Hz spike (the game's EMA never sees it), adds no lag. */
+function median3(p: Pt[]): Pt[] {
+  return p.map((q, i) => {
+    const w = [p[i - 1]?.v, q.v, p[i + 1]?.v].filter((v): v is number => v !== undefined).sort((a, b) => a - b)
+    return { t: q.t, v: w[Math.floor(w.length / 2)] }
+  })
+}
 
 /**
  * Fewer points, same peaks: the 10 Hz reading thinned to the highest sample per
@@ -231,7 +240,7 @@ const view = computed(() => {
   const x = (t: number) => L + ((t - from) / span) * PW
   const inside = (t: number) => t >= from && t <= now
   // Only players in a game inside the window; a controller lying in the lobby draws nothing.
-  const ps = players.value.filter((p) => inGame.value.has(p.serial)).map((p) => ({ ...p, points: thin(p.points.filter((q) => inside(q.t))) }))
+  const ps0 = players.value.filter((p) => inGame.value.has(p.serial)).map((p) => ({ ...p, points: thin(median3(p.points.filter((q) => inside(q.t)))) }))
 
   // Thresholds: the default from the window's left edge, the live values from their first sample, held to now.
   const thr = (line: Pt[], dflt: number): Pt[] => {
@@ -243,13 +252,32 @@ const view = computed(() => {
     out.push({ t: now, v: out[out.length - 1].v })
     return out
   }
-  const warn = thr(warnLine.value, defaults.value.warning)
-  const death = thr(deathLine.value, defaults.value.death)
+  const warnG = thr(warnLine.value, defaults.value.warning)
+  const deathG = thr(deathLine.value, defaults.value.death)
+  const deathAt = (t: number) => valueAt(deathG, t) ?? defaults.value.death
 
-  let top = 3
+  // A player still in is below the game's death line in the game's own (filtered) value:
+  // cap their line just under it. Only the last 1.5 s before their out may reach it
+  // (the alive state is exported once a second).
+  const ps = ps0.map((p) => {
+    const mine = outs.value.filter((o) => o.serial === p.serial)
+    const goingOut = (t: number) => mine.some((o) => o.t >= t && o.t - t < 1500)
+    const points = p.points.map((q) => {
+      const cap = deathAt(q.t) * 0.97
+      const v = goingOut(q.t) ? q.v : Math.min(q.v, cap)
+      return { t: q.t, v: props.normalize ? (v / deathAt(q.t)) * 100 : v }
+    })
+    return { ...p, points }
+  })
+  const warn = props.normalize ? warnG.map((q) => ({ t: q.t, v: (q.v / deathAt(q.t)) * 100 })) : warnG
+  const death = props.normalize ? deathG.map((q) => ({ t: q.t, v: 100 })) : deathG
+
+  const unit = props.normalize ? '%' : 'g'
+  const step = props.normalize ? 25 : 1
+  let top = props.normalize ? 125 : 3
   for (const p of ps) for (const q of p.points) top = Math.max(top, q.v * 1.05)
   for (const q of death) top = Math.max(top, q.v * 1.1)
-  top = Math.min(Math.ceil(top * 2) / 2, 8)
+  top = props.normalize ? Math.min(Math.ceil(top / step) * step, 200) : Math.min(Math.ceil(top * 2) / 2, 8)
   const y = (v: number) => T + (1 - Math.min(v, top) / top) * PH
   const poly = (p: Pt[]) => p.map((q) => `${x(q.t).toFixed(1)},${y(q.v).toFixed(1)}`).join(' ')
 
@@ -298,7 +326,7 @@ const view = computed(() => {
   const cards = decisions.value.filter((d) => inside(d.t)).slice(-props.cards).reverse()
     .map((d) => ({ ...d, who: d.name || by.get(d.serial)?.name || (d.serial ? d.serial : 'everyone'), ago: Math.max(0, Math.round((now - d.t) / 1000)) }))
 
-  const grid = Array.from({ length: Math.floor(top) }, (_, i) => ({ g: i + 1, y: y(i + 1) }))
+  const grid = Array.from({ length: Math.floor(top / step) }, (_, i) => ({ g: `${(i + 1) * step} ${unit}`, y: y((i + 1) * step) }))
   return { warn: poly(warn), death: poly(death), bands, lines, labels, outMarks, evMarks, acts, feed, cards, grid, empty: ps.every((p) => !p.points.length) }
 })
 const label = (a: string) => a.replace(/_/g, ' ')
@@ -320,7 +348,7 @@ const clip = (t: string, n: number) => (t.length <= n ? t : `${t.slice(0, n - 1)
     <svg class="chart" :viewBox="`0 0 ${VW} ${VH}`" preserveAspectRatio="none" role="img" aria-label="Acceleration per player">
       <g v-for="g in view.grid" :key="g.g">
         <line class="grid" :x1="L" :x2="VW - R" :y1="g.y" :y2="g.y" />
-        <text class="tick" :x="L - 10" :y="g.y + 6" text-anchor="end">{{ g.g }} g</text>
+        <text class="tick" :x="L - 10" :y="g.y + 6" text-anchor="end">{{ g.g }}</text>
       </g>
       <polyline class="thr warn" :points="view.warn" />
       <polyline class="thr death" :points="view.death" />

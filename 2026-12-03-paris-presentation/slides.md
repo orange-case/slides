@@ -335,7 +335,7 @@ Keep it steady. Cross the yellow dashed line and the controller rumbles: the amb
 
 So whoever controls the music, or the sensitivity, or a shield, controls the game. Nobody touches the player. Today that will be an agent.
 
-[The chart is drawn by the deck from the Pi's metrics (dev-server `/pi` proxy): a player gets a line once they are in a game; lines are the raw 10 Hz reading (the game filters it, so a lone spike can cross a line without an out); a rumble dot sits on the player's peak in the second its warning was counted; the threshold lines start at the last game's starting values and follow the live game. Without the Pi: the dashboard's own stage view, then its screenshot.]
+[The chart is drawn by the deck from the Pi's metrics (dev-server `/pi` proxy): a player gets a line once they are in a game; lines are the 10 Hz reading without lone spikes (a 3-sample median; the game filters too), capped under the death line while the player is still in; on the demo slide every value is a share of the death line (100 % = out), so the red line stays flat while the music changes; a rumble dot sits on the player's peak in the second its warning was counted; the threshold lines start at the last game's starting values and follow the live game. Without the Pi: the dashboard's own stage view, then its screenshot.]
 
 [If no game runs: a recording, `/?view=stage&window=20&replay=<url>`; else say the rules over the empty chart and move on.]
 [Data: MEDIUM sensitivity, warning 1.6→1.9 g, death 1.8→2.8 g between music 1.0× and 1.3×.]
@@ -392,7 +392,7 @@ layout: full
 ---
 
 <div class="h-full">
-<StageLive :window="30">
+<StageLive :window="30" normalize>
 
 <Shot name="stage" caption="Live · every line a player · amber: too fast · red: out · green: the agent acts" />
 
