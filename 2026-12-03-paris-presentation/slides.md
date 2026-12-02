@@ -313,28 +313,24 @@ I wanted to see what happens when something else takes that seat. So I tried it 
 -->
 
 ---
-layout: center
-clicks: 2
+layout: full
 ---
 
-<div class="kicker">How you lose · one player, one minute</div>
-
-<AccelCurve :step="[1, 2, 4][$clicks]" />
-
-<div class="text-lg text-center opacity-70 mt-2">
-  <span v-if="$clicks < 1">Move too fast, and you are out.</span>
-  <span v-else-if="$clicks < 2">Faster music → you may move more.</span>
-  <span v-else>Same swing. Different tempo. <span class="warn">Out.</span></span>
-</div>
+<Shot name="stage-rules" caption="Live · 20 s · every line a player · amber dot: too fast, it rumbles · red: out" />
 
 <!--
-The rules fit in one sentence. Keep the controller steady; move too fast and you are out. Rumble at the warning line, out at the death line.
+The rules fit in one sentence, and the game explains them itself. [A warm-up game is running: 3 to 4 players, `enabled` = `watch` in Flagsmith, so the agent decides but changes nothing yet.]
 
-[click] The lines follow the music. Faster music, higher lines: you may move more.
+Every line is one controller. Up is how fast it moves.
 
-[click] The agent wants a quick game. It slows the music, the lines drop, and the same swing is out. It never touched the player. It touched one number: the tempo.
+Keep it steady. Cross the yellow dashed line and the controller rumbles: the amber dot, and "too fast" at the top. Cross the red line and you are out: the line stops, and the red marker stays.
 
-[Data: MEDIUM sensitivity, warning 1.6→1.9 g, death 1.8→2.8 g between music 1.0× and 1.3×. The trace is illustrative; the real panel is next.]
+[Point at the 🎵 chip.] The lines follow the music. Faster music, higher lines: you may move more. Slower music, the lines drop, and the same swing is out.
+
+So whoever controls the music, or the sensitivity, or a shield, controls the game. Nobody touches the player. Today that will be an agent.
+
+[If no game runs: a recording, `/?view=stage&window=20&replay=<url>`; else say the rules over the empty chart and move on.]
+[Data: MEDIUM sensitivity, warning 1.6→1.9 g, death 1.8→2.8 g between music 1.0× and 1.3×.]
 -->
 
 ---
@@ -387,7 +383,7 @@ The game senses through OpenTelemetry. The agent decides. It acts through a flag
 layout: full
 ---
 
-<Shot name="stage" caption="Live · acceleration per player · red: out · green: the agent acts" />
+<Shot name="stage" caption="Live · every line a player · amber: too fast · red: out · green: the agent acts" />
 
 <!--
 [TIME CHECK, first thing on this slide. Plan: the demo starts at 8:00 on the timer and takes about 6 minutes. HARD STOP at 14:30: the rest needs about 7 minutes plus questions.]
