@@ -21,6 +21,11 @@
     "w": 1600,
     "h": 600
   },
+  "game-movement": {
+    "path": "/grafana/d/game-players/game-and-players?var-game_kind=real&var-player=$__all&drow=Intensity-%2526-Movement&kiosk",
+    "w": 1920,
+    "h": 1080
+  },
   "thresholds": {
     "path": "/grafana/d-solo/game-players?panelId=9",
     "w": 1600,
