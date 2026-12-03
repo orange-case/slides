@@ -371,6 +371,22 @@ Watch whom it helps now.
 -->
 
 ---
+layout: full
+---
+
+<div class="kicker">Same data · a real tool</div>
+
+<div class="mx-auto" style="width: 80%">
+<Shot name="game-movement" from="now-5m" caption="Grafana · Game & Players · Intensity & Movement" />
+</div>
+
+<!--
+The same numbers in Grafana. The chart before was mine, written for this stage; Grafana draws the same metrics better, and I did not write a line of it.
+
+That is the point of OpenTelemetry: the game emits once, every tool reads it. Mine, Grafana, whatever you already run.
+-->
+
+---
 layout: center
 clicks: 5
 ---

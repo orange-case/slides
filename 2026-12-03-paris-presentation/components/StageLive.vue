@@ -9,13 +9,12 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useIsSlideActive } from '@slidev/client'
 
-// normalize: every value as a share of the game's death line at that moment (100 % = out).
-const props = withDefaults(defineProps<{ window?: number; cards?: number; normalize?: boolean }>(), { window: 30, cards: 3, normalize: false })
+const props = withDefaults(defineProps<{ window?: number; cards?: number }>(), { window: 30, cards: 3 })
 
 type Pt = { t: number; v: number }
 type Series = { metric: Record<string, string>; values?: [number, string][]; value?: [number, string] }
 interface Player { serial: string; name: string; points: Pt[] }
-interface Out { serial: string; t: number; until?: number }
+interface Out { serial: string; t: number; drop: number; until?: number }
 interface Ev { serial: string; t: number; kind: 'warning' | 'shield' }
 interface ShieldSpan { serial: string; from: number; to: number | null }
 interface Decision { t: number; action: string; serial: string; name: string; why: string; backend: string }
@@ -40,14 +39,6 @@ async function prom(query: string, signal: AbortSignal): Promise<Series[] | null
 }
 const pts = (vals?: [number, string][]): Pt[] =>
   (vals ?? []).map(([ts, v]) => ({ t: Math.round(ts * 1000), v: Number(v) })).filter((p) => Number.isFinite(p.v))
-
-/** A 3-sample median: drops a lone 10 Hz spike (the game's EMA never sees it), adds no lag. */
-function median3(p: Pt[]): Pt[] {
-  return p.map((q, i) => {
-    const w = [p[i - 1]?.v, q.v, p[i + 1]?.v].filter((v): v is number => v !== undefined).sort((a, b) => a - b)
-    return { t: q.t, v: w[Math.floor(w.length / 2)] }
-  })
-}
 
 /**
  * Fewer points, same peaks: the 10 Hz reading thinned to the highest sample per
@@ -151,6 +142,10 @@ async function readMetrics(signal: AbortSignal) {
   warnLine.value = newestLine(warn)
   deathLine.value = newestLine(death)
 
+  const peak = (serial: string, from: number, to: number): number => {
+    const ps = (by.get(serial)?.points ?? []).filter((q) => q.t > from - 1000 && q.t <= to)
+    return ps.length ? ps.reduce((a, b) => (b.v > a.v ? b : a)).t : to
+  }
   const o: Out[] = []
   const aliveAt = new Map<string, number[]>()
   for (const s of alive ?? []) {
@@ -158,20 +153,16 @@ async function readMetrics(signal: AbortSignal) {
     const times = aliveAt.get(s.metric.serial) ?? []
     for (const q of p) if (q.v >= 1) times.push(q.t)
     aliveAt.set(s.metric.serial, times)
-    for (let i = 1; i < p.length; i++) if (p[i - 1].v >= 1 && p[i].v < 1) o.push({ serial: s.metric.serial, t: p[i].t })
+    for (let i = 1; i < p.length; i++) if (p[i - 1].v >= 1 && p[i].v < 1) o.push({ serial: s.metric.serial, t: peak(s.metric.serial, p[i - 1].t, p[i].t), drop: p[i].t })
   }
   for (const x of o) {
-    const back = (aliveAt.get(x.serial) ?? []).filter((t) => t > x.t)
+    const back = (aliveAt.get(x.serial) ?? []).filter((t) => t > x.drop)
     if (back.length) x.until = Math.min(...back)
   }
   outs.value = o
 
   const ev: Ev[] = []
   // The counter is exported once a second: pin each step to the player's peak in that second.
-  const peak = (serial: string, from: number, to: number): number => {
-    const ps = (by.get(serial)?.points ?? []).filter((q) => q.t > from && q.t <= to)
-    return ps.length ? ps.reduce((a, b) => (b.v > a.v ? b : a)).t : to
-  }
   for (const s of warnings ?? []) { const p = pts(s.values); for (let i = 1; i < p.length; i++) if (p[i].v > p[i - 1].v) ev.push({ serial: s.metric.serial, t: peak(s.metric.serial, p[i - 1].t, p[i].t), kind: 'warning' }) }
   const spans: ShieldSpan[] = []
   for (const s of shields ?? []) {
@@ -270,7 +261,6 @@ const view = computed(() => {
   const x = (t: number) => L + ((t - from) / span) * PW
   const inside = (t: number) => t >= from && t <= now
   // Only players in a game inside the window; a controller lying in the lobby draws nothing.
-  const ps0 = players.value.filter((p) => inGame.value.has(p.serial)).map((p) => ({ ...p, points: thin(median3(p.points.filter((q) => inside(q.t)))) }))
 
   // Thresholds: the default from the window's left edge, the live values from their first sample, held to now.
   const thr = (line: Pt[], dflt: number): Pt[] => {
@@ -285,18 +275,32 @@ const view = computed(() => {
   const warnG = thr(warnLine.value, defaults.value.warning)
   const deathG = thr(deathLine.value, defaults.value.death)
   const deathAt = (t: number) => valueAt(deathG, t) ?? defaults.value.death
+  const warnAt = (t: number) => valueAt(warnG, t) ?? defaults.value.warning
 
-  // Raw values (lone spikes already dropped); on normalize, a share of the death line at that moment.
-  const ps = ps0.map((p) => ({ ...p, points: p.points.map((q) => ({ t: q.t, v: props.normalize ? (q.v / deathAt(q.t)) * 100 : q.v })) }))
-  const warn = props.normalize ? warnG.map((q) => ({ t: q.t, v: (q.v / deathAt(q.t)) * 100 })) : warnG
-  const death = props.normalize ? deathG.map((q) => ({ t: q.t, v: 100 })) : deathG
+  // The game judges a 60 Hz average the 10 Hz reading can miss: where it warned or
+  // put a player out, the line reaches that threshold at least.
+  const pinsOf = (serial: string): Pt[] => [
+    ...outs.value.filter((o) => o.serial === serial && inside(o.t)).map((o) => ({ t: o.t, v: deathAt(o.t) })),
+    ...events.value.filter((e) => e.serial === serial && e.kind === 'warning' && inside(e.t)).map((e) => ({ t: e.t, v: warnAt(e.t) })),
+  ]
+  const ps0 = players.value.filter((p) => inGame.value.has(p.serial)).map((p) => {
+    const raw = p.points.filter((q) => inside(q.t))
+    const pins = pinsOf(p.serial).map((pin) => ({ t: pin.t, v: Math.max(pin.v * 1.02, raw.find((q) => q.t === pin.t)?.v ?? 0) }))
+    const near = (t: number) => pins.some((pin) => Math.abs(pin.t - t) < BUCKET_MS / 2)
+    const points = [...thin(raw).filter((q) => !near(q.t)), ...pins].sort((a, b) => a.t - b.t)
+    return { ...p, points }
+  })
 
-  const unit = props.normalize ? '%' : 'g'
-  const step = props.normalize ? 25 : 1
-  let top = props.normalize ? 125 : 3
+  const ps = ps0
+  const warn = warnG
+  const death = deathG
+
+  const unit = 'g'
+  const step = 1
+  let top = 3
   for (const p of ps) for (const q of p.points) top = Math.max(top, q.v * 1.05)
   for (const q of death) top = Math.max(top, q.v * 1.1)
-  top = props.normalize ? Math.min(Math.ceil(top / step) * step, 200) : Math.min(Math.ceil(top * 2) / 2, 8)
+  top = Math.min(Math.ceil(top * 2) / 2, 8)
   const y = (v: number) => T + (1 - Math.min(v, top) / top) * PH
   const poly = (p: Pt[]) => p.map((q) => `${x(q.t).toFixed(1)},${y(q.v).toFixed(1)}`).join(' ')
 
